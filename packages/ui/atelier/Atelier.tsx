@@ -700,7 +700,26 @@ export function Atelier() {
           { libelle: "Mon profil", href: "#profil", icone: UserIcon },
           { libelle: "Paramètres", href: "#parametres", icone: SettingsIcon },
         ],
+        autresComptes: [
+          {
+            id: "si",
+            nom: "Responsable SI",
+            detail: "si@example.org",
+            initiales: "RS",
+            onChoisir: () => {},
+          },
+          {
+            id: "tresorerie",
+            nom: "Trésorerie",
+            detail: "tresorerie@example.org",
+            initiales: "T",
+            deconnecte: true,
+            onChoisir: () => {},
+          },
+        ],
+        onAjouterCompte: () => {},
         onSeDeconnecter: () => {},
+        onToutDeconnecter: () => {},
       }}
       theme={{ valeur: theme, onValeurChange: setTheme }}
     >

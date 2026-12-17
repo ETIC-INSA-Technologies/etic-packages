@@ -11,7 +11,7 @@ import { resolve } from "node:path"
 import type { ComponentProps } from "react"
 import userEvent from "@testing-library/user-event"
 import { UsersIcon } from "lucide-react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   AppShell,
@@ -214,6 +214,141 @@ describe("AppShell", () => {
       await screen.findByRole("menuitem", { name: "Raccourcis" })
     )
     expect(onChoisir).toHaveBeenCalledOnce()
+  })
+
+  describe("plusieurs comptes", () => {
+    const passer = vi.fn()
+    const reconnecter = vi.fn()
+    const onChangerDeCompte = vi.fn()
+    const onAjouterCompte = vi.fn()
+    const onSeDeconnecter = vi.fn()
+    const onToutDeconnecter = vi.fn()
+    const ADA = {
+      nom: "Ada Lovelace",
+      initiales: "AL",
+      onAjouterCompte,
+      onSeDeconnecter,
+      onToutDeconnecter,
+    }
+    const SI = {
+      id: "si",
+      nom: "Responsable SI",
+      detail: "si@example.org",
+      initiales: "RS",
+      onChoisir: passer,
+    }
+    const TRESORERIE = {
+      id: "tresorerie",
+      nom: "Trésorerie",
+      initiales: "T",
+      deconnecte: true,
+      onChoisir: reconnecter,
+    }
+    const ouvrirMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByRole("button", { name: /menu du compte/ }))
+      await screen.findByRole("menuitem", { name: "Se déconnecter" })
+    }
+    const entree = (name: string) => screen.queryByRole("menuitem", { name })
+
+    beforeEach(() => vi.clearAllMocks())
+
+    it("un seul compte : « Ajouter un compte », sans liste ni déconnexion de tous", async () => {
+      simulerLargeur(false)
+      const user = userEvent.setup()
+      rendre({ compte: ADA })
+      await ouvrirMenu(user)
+      expect(entree("Changer de compte")).toBeNull()
+      expect(entree("Déconnecter tous les comptes")).toBeNull()
+      await user.click(entree("Ajouter un compte")!)
+      expect(onAjouterCompte).toHaveBeenCalledOnce()
+    })
+
+    it("comptes inconnus de l'application : « Changer de compte » y envoie directement", async () => {
+      simulerLargeur(false)
+      const user = userEvent.setup()
+      rendre({
+        compte: { ...ADA, onAjouterCompte: undefined, onChangerDeCompte },
+      })
+      await ouvrirMenu(user)
+      await user.click(entree("Changer de compte")!)
+      expect(onChangerDeCompte).toHaveBeenCalledOnce()
+    })
+
+    it("plusieurs : « Changer de compte » ouvre la liste, suivie de l'ajout", async () => {
+      simulerLargeur(false)
+      const user = userEvent.setup()
+      rendre({ compte: { ...ADA, autresComptes: [SI, TRESORERIE] } })
+      await ouvrirMenu(user)
+      // Le menu lui-même ne porte que l'entrée qui ouvre la liste.
+      expect(entree("Ajouter un compte")).toBeNull()
+      // Au clavier, comme le sous-menu du thème : jsdom laisse l'autre menu en
+      // pointer-events: none.
+      entree("Changer de compte")!.focus()
+      await user.keyboard("{ArrowRight}")
+
+      const passerA = await screen.findByRole("menuitem", {
+        name: "Passer à Responsable SI, si@example.org",
+      })
+      expect(
+        screen.getByRole("menuitem", { name: /Ada Lovelace/ })
+      ).toHaveAttribute("aria-current", "true")
+      expect(entree("Se reconnecter à Trésorerie")).toHaveTextContent(
+        "Déconnecté"
+      )
+      expect(passerA).not.toHaveTextContent("Déconnecté")
+      expect(entree("Ajouter un compte")).toBeInTheDocument()
+
+      passerA.focus()
+      await user.keyboard("{Enter}")
+      expect(passer).toHaveBeenCalledOnce()
+      expect(reconnecter).not.toHaveBeenCalled()
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+    })
+
+    it("sur mobile, la liste est dans le menu, sans sous-menu", async () => {
+      simulerLargeur(true)
+      const user = userEvent.setup()
+      rendre({ compte: { ...ADA, autresComptes: [TRESORERIE] } })
+      await user.click(screen.getByRole("button", { name: "Ouvrir le menu" }))
+      await user.click(
+        await screen.findByRole("button", { name: /menu du compte/ })
+      )
+      expect(await screen.findByText("Comptes")).toBeInTheDocument()
+      expect(entree("Changer de compte")).toBeNull()
+      expect(entree("Ajouter un compte")).toBeInTheDocument()
+      await user.click(entree("Se reconnecter à Trésorerie")!)
+      expect(reconnecter).toHaveBeenCalledOnce()
+    })
+
+    it("déconnecte tous les comptes après confirmation, si un autre est connecté", async () => {
+      simulerLargeur(false)
+      const user = userEvent.setup()
+      rendre({ compte: { ...ADA, autresComptes: [SI] } })
+      await ouvrirMenu(user)
+      await user.click(entree("Déconnecter tous les comptes")!)
+      expect(onToutDeconnecter).not.toHaveBeenCalled()
+      await user.click(
+        await screen.findByRole("button", {
+          name: "Déconnecter tous les comptes",
+        })
+      )
+      expect(onToutDeconnecter).toHaveBeenCalledOnce()
+      expect(onSeDeconnecter).not.toHaveBeenCalled()
+      cleanup()
+
+      rendre({ compte: { ...ADA, autresComptes: [TRESORERIE] } })
+      await ouvrirMenu(user)
+      expect(entree("Déconnecter tous les comptes")).toBeNull()
+    })
+  })
+
+  it("n'offre ni changement ni ajout de compte sans que l'application le demande", async () => {
+    simulerLargeur(false)
+    const user = userEvent.setup()
+    rendre()
+    await user.click(screen.getByRole("button", { name: /menu du compte/ }))
+    await screen.findByRole("menuitem", { name: "Se déconnecter" })
+    expect(screen.queryByRole("menuitem", { name: /compte/ })).toBeNull()
   })
 
   it("le thème est une entrée du menu du compte : pas de second bouton dans le pied", async () => {

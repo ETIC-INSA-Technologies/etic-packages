@@ -25,6 +25,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, Depends, FastAPI, Query, Request, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -381,9 +382,12 @@ class AuthEtic:
         ETIC Members indisponible n'empêche pas de se déconnecter : sans session serveur, le
         jeton d'accès encore vivant amont n'est plus utilisable depuis l'application.
         """
-        await self._revoquer(session.jeton_rafraichissement)
-        self.client.oublier_jeton(session.jeton_acces)
+        await self._revoquer_session(session)
         await self._purger(request, session)
+
+    async def _revoquer_session(self, session: SessionOuverte) -> None:
+        self.client.oublier_jeton(session.jeton_acces)
+        await self._revoquer(session.jeton_rafraichissement)
 
     async def _purger(self, request: Request, session: SessionOuverte) -> None:
         await run_in_threadpool(self.sessions.supprimer, session.cle_hash)
@@ -405,11 +409,17 @@ class AuthEtic:
             suivant: Annotated[
                 str | None, Query(max_length=2048, description="Chemin relatif de retour.")
             ] = None,
+            choisir_compte: Annotated[
+                bool, Query(description="Faire choisir le compte, même déjà connecté.")
+            ] = False,
         ) -> RedirectResponse:
-            """Envoie le navigateur vers ETIC Members, avec `state` et PKCE."""
+            """Envoie le navigateur vers ETIC Members, avec `state` et PKCE. Une session déjà
+            ouverte le reste jusqu'au retour : renoncer à changer de compte ne déconnecte pas."""
             flux = flux_sso.demarrer_flux(request, suivant=chemin_de_retour(suivant))
             return RedirectResponse(
-                self.client.url_authorize(flux.state, code_verifier=flux.code_verifier),
+                self.client.url_authorize(
+                    flux.state, code_verifier=flux.code_verifier, choisir_compte=choisir_compte
+                ),
                 status_code=status.HTTP_302_FOUND,
             )
 
@@ -424,7 +434,8 @@ class AuthEtic:
             """Retour du SSO : `state` vérifié **avant** l'échange, code échangé, statut du
             membre vérifié, session ouverte. Un échec renvoie à la page de connexion avec son
             seul code machine — l'écran est rédigé côté front, une chaîne venue de l'URL n'a
-            rien à y faire."""
+            rien à y faire. La session remplacée (changement de compte) est révoquée chez ETIC
+            Members : plus personne n'en tient les jetons."""
             try:
                 code_verifier, suivant = flux_sso.verifier_state(request, state)
                 if not code:
@@ -435,6 +446,7 @@ class AuthEtic:
                     )
                 jeton = await self.client.echanger_code(code, code_verifier=code_verifier)
                 await self._admettre(jeton)
+                remplacee = await run_in_threadpool(self.sessions.lire, request)
                 await run_in_threadpool(self.sessions.ouvrir, request, jeton)
             except ErreurAuth as erreur:
                 return RedirectResponse(
@@ -443,9 +455,11 @@ class AuthEtic:
                     ),
                     status_code=status.HTTP_302_FOUND,
                 )
+            # Après la réponse : révoquer l'ancienne session est au mieux, et ne fait pas attendre.
             return RedirectResponse(
                 self._vers_application(chemin_de_retour(suivant) or "/"),
                 status_code=status.HTTP_302_FOUND,
+                background=BackgroundTask(self._revoquer_session, remplacee) if remplacee else None,
             )
 
         @routeur.get("/me")

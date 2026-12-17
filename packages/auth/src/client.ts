@@ -563,8 +563,9 @@ export interface ClientAuth {
   lireMe(signal?: AbortSignal): Promise<Me>
   modifierPreferences(theme: Theme): Promise<Preferences>
   deconnecter(): Promise<void>
-  /** URL de `login`, à ouvrir par navigation (302 vers ETIC Members). */
-  urlConnexion(suivant?: string): string
+  /** URL de `login`, à ouvrir par navigation (302 vers ETIC Members).
+   *  `choisirCompte` : ETIC Members fait choisir le compte. */
+  urlConnexion(suivant?: string, options?: { choisirCompte?: boolean }): string
 }
 
 export function creerClientAuth(prefixe = PREFIXE_PAR_DEFAUT): ClientAuth {
@@ -577,6 +578,10 @@ export function creerClientAuth(prefixe = PREFIXE_PAR_DEFAUT): ClientAuth {
     deconnecter: async () => {
       await http.post("/logout")
     },
-    urlConnexion: (suivant) => http.url("/login", { suivant }),
+    urlConnexion: (suivant, { choisirCompte } = {}) =>
+      http.url("/login", {
+        suivant,
+        choisir_compte: choisirCompte ? true : undefined,
+      }),
   }
 }

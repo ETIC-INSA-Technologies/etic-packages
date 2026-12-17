@@ -18,6 +18,11 @@ export interface AuthValeur {
   changerTheme: (theme: Theme) => Promise<void>
   /** Navigation vers ETIC Members ; retour sur `suivant` (défaut : page courante). */
   seConnecter: (suivant?: string) => void
+  /** Navigation vers le choix du compte d'ETIC Members : passer à un autre compte
+   *  connecté, ou en connecter un de plus. Ne vaut que pour cette application.
+   *  Retour sur `suivant` (défaut : page courante) ; la session en place est
+   *  gardée jusque-là. */
+  changerDeCompte: (suivant?: string) => void
   deconnecter: () => Promise<void>
   rafraichir: () => void
 }

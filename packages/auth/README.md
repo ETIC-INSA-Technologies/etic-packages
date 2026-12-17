@@ -76,6 +76,11 @@ d'erreurs et les routes :
 | `PATCH /api/v1/auth/preferences` | `{"theme": "system" \| "light" \| "dark"}`, enregistré pour toute la suite |
 | `POST /api/v1/auth/logout`       | révoque et supprime la session ; réussit même sans session                 |
 
+`GET /login?choisir_compte=true` fait choisir le compte dans ETIC Members, même si un seul y est
+connecté. La session en place est gardée jusqu'au retour, puis remplacée et révoquée. Demande
+ETIC Members avec le contrat SSO 2.3.0 : une version antérieure ignore la demande et reconnecte le
+compte en cours.
+
 Erreurs dans l'enveloppe commune `{"error": {"code", "message", "details"}}` : `401
 unauthenticated` (avec `details.action = "relancer_authorize"` quand seule une reconnexion
 peut aboutir), `403 forbidden` (`details.required_permission`), `403 account_disabled`,
@@ -228,6 +233,10 @@ function Barre() {
   le fournisseur oublie la session et appelle `surNonAuthentifie`.
 - Après `deconnecter()`, l'application affiche sa page de connexion **sans** relancer le SSO :
   la session ETIC Members est toujours ouverte, et la relancer reconnecterait aussitôt.
+- `changerDeCompte()` (`useAuth`) envoie au choix du compte d'ETIC Members : passer à un autre
+  compte connecté ou en ajouter un, pour cette application seulement. À brancher sur
+  `compte.onChangerDeCompte` de l'`AppShell` d'`@etic-insa/ui`. Dès que `/me` rend un autre
+  compte, les autres données du cache TanStack Query sont relues : rien du précédent ne reste.
 - `lireErreurConnexion(location.search, messages?)` rend le code d'échec du SSO et un texte
   par défaut, que `messages` remplace code par code.
 - `nomAffichage(me)` donne le libellé à afficher (jamais prénom + nom recollés : un compte

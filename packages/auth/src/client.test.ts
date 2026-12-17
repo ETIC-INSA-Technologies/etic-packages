@@ -80,6 +80,9 @@ describe("client d'authentification", () => {
     expect(creerClientAuth("/api/auth/").urlConnexion("/a?b=1")).toBe(
       "/api/auth/login?suivant=%2Fa%3Fb%3D1"
     )
+    expect(creerClientAuth().urlConnexion("/a", { choisirCompte: true })).toBe(
+      "/api/v1/auth/login?suivant=%2Fa&choisir_compte=true"
+    )
   })
 })
 

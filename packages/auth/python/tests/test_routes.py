@@ -214,6 +214,31 @@ def test_deconnexion(client: TestClient, auth: AuthEtic, faux: FauxMembers) -> N
     assert client.post("/api/v1/auth/logout").status_code == 200
 
 
+def test_choisir_compte_demande_le_choix_a_etic_members(client: TestClient) -> None:
+    def requete(**params: str) -> dict[str, list[str]]:
+        reponse = client.get("/api/v1/auth/login", params=params)
+        return parse_qs(urlsplit(reponse.headers["location"]).query)
+
+    assert "prompt" not in requete()
+    assert requete(choisir_compte="true")["prompt"] == ["select_account"]
+
+
+def test_changer_de_compte_garde_la_session_jusqu_au_retour_puis_la_revoque(
+    client: TestClient, auth: AuthEtic, faux: FauxMembers
+) -> None:
+    se_connecter(client, faux)
+    ancien = set(faux.rafraichissements_actifs)
+
+    client.get("/api/v1/auth/login", params={"choisir_compte": "true"})
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+    se_connecter(client, faux)
+    assert client.get("/api/v1/auth/me").status_code == 200
+    assert len(lignes(auth)) == 1
+    assert len(faux.rafraichissements_actifs) == 1
+    assert faux.rafraichissements_actifs.isdisjoint(ancien)
+
+
 def test_cookie_copie_avant_deconnexion_ne_rouvre_rien(
     client: TestClient, faux: FauxMembers
 ) -> None:

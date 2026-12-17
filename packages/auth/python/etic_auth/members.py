@@ -334,19 +334,21 @@ class ClientMembers:
 
     # -- Flux SSO ------------------------------------------------------------------
 
-    def url_authorize(self, state: str, *, code_verifier: str) -> str:
-        """URL où envoyer le navigateur (§3.2). Seul le `code_challenge` part dans l'URL."""
-        requete = urlencode(
-            {
-                "app": self._config.code_application,
-                "redirect_uri": self._config.redirect_uri,
-                "state": state,
-                "code_challenge": code_challenge_s256(code_verifier),
-                "code_challenge_method": "S256",
-            }
-        )
+    def url_authorize(self, state: str, *, code_verifier: str, choisir_compte: bool = False) -> str:
+        """URL où envoyer le navigateur (§3.2). Seul le `code_challenge` part dans l'URL.
+
+        `choisir_compte` : ETIC Members fait choisir le compte, même si un seul est connecté."""
+        parametres = {
+            "app": self._config.code_application,
+            "redirect_uri": self._config.redirect_uri,
+            "state": state,
+            "code_challenge": code_challenge_s256(code_verifier),
+            "code_challenge_method": "S256",
+        }
+        if choisir_compte:
+            parametres["prompt"] = "select_account"
         separateur = "&" if "?" in self._config.url_authorize else "?"
-        return f"{self._config.url_authorize}{separateur}{requete}"
+        return f"{self._config.url_authorize}{separateur}{urlencode(parametres)}"
 
     async def echanger_code(self, code: str, *, code_verifier: str) -> JetonSSO:
         """Code d'autorisation → jetons (§3.3). Non rejoué : le code brûle au premier essai."""

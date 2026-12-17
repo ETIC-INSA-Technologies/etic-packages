@@ -320,6 +320,7 @@ export {
 export {
   AppShell,
   type AppShellCompte,
+  type AppShellAutreCompte,
   type AppShellEntreeCompte,
   type AppShellLien,
   type AppShellLienComposant,

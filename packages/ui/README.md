@@ -208,7 +208,19 @@ Le thème est une entrée du menu du compte (« Thème : Sombre », qui ouvre Cl
 Sombre), comme dans le `nav-user` de shadcn : le pied de la barre ne porte que le compte, sur
 toute sa largeur. Dans le tiroir mobile, trop étroit pour un sous-menu, les trois choix sont
 dans le menu. Sans `compte`, il garde son propre bouton. `onValeurChange` peut renvoyer une
-promesse : rejetée, elle affiche « Thème non enregistré » quelques secondes. La déconnexion (`onSeDeconnecter`) est toujours confirmée ; une entrée du
+promesse : rejetée, elle affiche « Thème non enregistré » quelques secondes.
+
+Pour qui a plusieurs comptes, rien n'apparaît sans être fourni :
+
+- une application branche `compte.onChangerDeCompte` sur `changerDeCompte` de `@etic-insa/auth` :
+  « Changer de compte » envoie au choix du compte, qui se fait dans ETIC Members ;
+- une application qui tient elle-même plusieurs sessions fournit `onAjouterCompte` et
+  `autresComptes`. Seul, un compte a « Ajouter un compte » ; à plusieurs, « Changer de compte »
+  ouvre leur liste (celui affiché coché, les `deconnecte` marqués), suivie de l'ajout. Dans le
+  tiroir mobile, la liste est dans le menu. `onToutDeconnecter` ajoute « Déconnecter tous les
+  comptes » tant qu'un autre est connecté.
+
+La déconnexion (`onSeDeconnecter`, `onToutDeconnecter`) est toujours confirmée ; une entrée du
 menu du compte est un lien (`href`) ou une action (`onChoisir`). La coquille fournit l'élément
 `<main>` : les pages n'en ajoutent pas. Elle ouvre la tabulation par un lien « Aller au
 contenu », visible au focus, qui met le focus sur ce `<main>`. Sur ordinateur, un bouton de

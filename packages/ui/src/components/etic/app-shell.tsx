@@ -1,9 +1,12 @@
 import { useId, useState, type ReactNode } from "react"
 import { cn } from "cn"
 import {
+  ArrowLeftRightIcon,
+  CheckIcon,
   ChevronsUpDownIcon,
   LogOutIcon,
   PanelLeftIcon,
+  UserPlusIcon,
   type LucideIcon,
 } from "lucide-react"
 
@@ -102,6 +105,22 @@ export type AppShellEntreeCompte = {
   { href: string; onChoisir?: never } | { onChoisir: () => void; href?: never }
 )
 
+/** Un autre compte que celui affiché, proposé dans le menu du compte. */
+export interface AppShellAutreCompte {
+  /** Identifiant stable du compte. */
+  id: string
+  nom: string
+  /** Seconde ligne, l'adresse par exemple. */
+  detail?: string
+  initiales: string
+  photo?: string | null
+  /** Sa session est expirée ou fermée : il reste proposé, marqué
+   *  « Déconnecté ». */
+  deconnecte?: boolean
+  /** Passe à ce compte, ou s'y reconnecte. */
+  onChoisir: () => void
+}
+
 export interface AppShellCompte {
   /** « Prénom Nom », ou le rôle d'un compte fonctionnel. */
   nom: string
@@ -114,8 +133,21 @@ export interface AppShellCompte {
   actif?: boolean
   /** Entrées du menu du compte, avant « Se déconnecter ». */
   entrees?: AppShellEntreeCompte[]
+  /** Les autres comptes, quand l'application les connaît, sans celui affiché :
+   *  « Changer de compte » ouvre alors leur liste. */
+  autresComptes?: AppShellAutreCompte[]
+  /** Entrée « Changer de compte », pour une application qui laisse choisir le
+   *  compte ailleurs (`changerDeCompte` de `@etic-insa/auth`). Sans effet avec
+   *  des `autresComptes` : le choix se fait dans leur liste. */
+  onChangerDeCompte?: () => void
+  /** « Ajouter un compte » : une entrée du menu, ou le bas de la liste des
+   *  comptes. */
+  onAjouterCompte?: () => void
   /** Appelé après confirmation. */
   onSeDeconnecter: () => void
+  /** « Déconnecter tous les comptes », proposé quand un autre compte est
+   *  connecté. Appelé après confirmation. */
+  onToutDeconnecter?: () => void
 }
 
 export interface AppShellProps {
@@ -474,6 +506,130 @@ function MenuTheme({
   )
 }
 
+/** Carré arrondi, comme le nav-user de shadcn : la forme du survol du bouton
+ *  du compte. */
+function AvatarCompte({
+  photo,
+  initiales,
+}: Pick<AppShellCompte, "photo" | "initiales">) {
+  return (
+    <Avatar className="rounded-lg after:rounded-lg">
+      {photo ? <AvatarImage src={photo} alt="" className="rounded-lg" /> : null}
+      <AvatarFallback className="rounded-lg">{initiales}</AvatarFallback>
+    </Avatar>
+  )
+}
+
+function NomCompte({ nom, detail }: Pick<AppShellCompte, "nom" | "detail">) {
+  return (
+    <span className="grid flex-1 text-left leading-tight">
+      <span className="truncate font-medium">{nom}</span>
+      {detail ? (
+        <span className="truncate text-xs text-muted-foreground">{detail}</span>
+      ) : null}
+    </span>
+  )
+}
+
+/** Un seul compte : « Ajouter un compte » (et « Changer de compte », pour qui
+ *  laisse choisir ailleurs). Plusieurs : « Changer de compte » ouvre leur
+ *  liste, suivie de l'ajout, pour ne pas charger le menu des deux entrées. Dans
+ *  le tiroir mobile, la liste est dans le menu, comme les choix du thème. */
+function MenuAutresComptes({ compte }: { compte: AppShellCompte }) {
+  const { isMobile } = useSidebar()
+  const { autresComptes = [], onChangerDeCompte, onAjouterCompte } = compte
+
+  const ajouter = onAjouterCompte ? (
+    <DropdownMenuItem onClick={onAjouterCompte} {...{ [FERME_TIROIR]: true }}>
+      <UserPlusIcon />
+      Ajouter un compte
+    </DropdownMenuItem>
+  ) : null
+
+  if (!autresComptes.length) {
+    if (!onChangerDeCompte && !ajouter) return null
+    return (
+      <>
+        <DropdownMenuGroup>
+          {onChangerDeCompte ? (
+            <DropdownMenuItem
+              onClick={onChangerDeCompte}
+              {...{ [FERME_TIROIR]: true }}
+            >
+              <ArrowLeftRightIcon />
+              Changer de compte
+            </DropdownMenuItem>
+          ) : null}
+          {ajouter}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+      </>
+    )
+  }
+
+  const comptes = (
+    <>
+      <DropdownMenuItem aria-current="true">
+        <AvatarCompte photo={compte.photo} initiales={compte.initiales} />
+        <NomCompte nom={compte.nom} detail={compte.detail} />
+        <CheckIcon className="ml-auto" />
+      </DropdownMenuItem>
+      {autresComptes.map(
+        ({ id, nom, detail, deconnecte, onChoisir, ...avatar }) => (
+          <DropdownMenuItem
+            key={id}
+            aria-label={`${deconnecte ? "Se reconnecter" : "Passer"} à ${nom}${detail ? `, ${detail}` : ""}`}
+            onClick={onChoisir}
+            {...{ [FERME_TIROIR]: true }}
+          >
+            <AvatarCompte {...avatar} />
+            <NomCompte nom={nom} detail={detail} />
+            {deconnecte ? (
+              <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">
+                Déconnecté
+              </span>
+            ) : null}
+          </DropdownMenuItem>
+        )
+      )}
+    </>
+  )
+
+  if (isMobile)
+    return (
+      <>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Comptes</DropdownMenuLabel>
+          {comptes}
+          {ajouter}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+      </>
+    )
+  return (
+    <>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <ArrowLeftRightIcon />
+          Changer de compte
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="max-w-80 min-w-56">
+          <DropdownMenuGroup>{comptes}</DropdownMenuGroup>
+          {ajouter ? (
+            <>
+              <DropdownMenuSeparator />
+              {ajouter}
+            </>
+          ) : null}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSeparator />
+    </>
+  )
+}
+
+const DECONNECTER_TOUT = "Déconnecter tous les comptes"
+
 function MenuCompte({
   compte,
   theme,
@@ -483,7 +639,19 @@ function MenuCompte({
   theme?: AppShellProps["theme"]
   Lien: LienComposant
 }) {
-  const [confirmer, setConfirmer] = useState(false)
+  // `tous` survit à la fermeture : le texte ne change pas pendant qu'elle
+  // s'anime.
+  const [confirmation, setConfirmation] = useState({
+    ouvert: false,
+    tous: false,
+  })
+  const libelleConfirmation = confirmation.tous
+    ? DECONNECTER_TOUT
+    : "Se déconnecter"
+  // Seul connecté, le compte n'a que « Se déconnecter », qui dit la même chose.
+  const toutDeconnecter =
+    compte.onToutDeconnecter &&
+    compte.autresComptes?.some((autre) => !autre.deconnecte)
   const { echec, effacerEchec, choisir } = useChoixTheme({
     valeur: theme?.valeur ?? "system",
     onValeurChange: theme?.onValeurChange ?? (() => {}),
@@ -507,28 +675,8 @@ function MenuCompte({
                 />
               }
             >
-              {/* Carré arrondi, comme le nav-user de shadcn : la forme du
-                  survol du bouton. */}
-              <Avatar className="rounded-lg after:rounded-lg">
-                {compte.photo ? (
-                  <AvatarImage
-                    src={compte.photo}
-                    alt=""
-                    className="rounded-lg"
-                  />
-                ) : null}
-                <AvatarFallback className="rounded-lg">
-                  {compte.initiales}
-                </AvatarFallback>
-              </Avatar>
-              <span className="grid flex-1 text-left leading-tight">
-                <span className="truncate font-medium">{compte.nom}</span>
-                {compte.detail ? (
-                  <span className="truncate text-xs text-muted-foreground">
-                    {compte.detail}
-                  </span>
-                ) : null}
-              </span>
+              <AvatarCompte photo={compte.photo} initiales={compte.initiales} />
+              <NomCompte nom={compte.nom} detail={compte.detail} />
               <ChevronsUpDownIcon className="ml-auto" />
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="start" className="min-w-56">
@@ -558,22 +706,39 @@ function MenuCompte({
                   <DropdownMenuSeparator />
                 </>
               ) : null}
-              <DropdownMenuItem onClick={() => setConfirmer(true)}>
+              <MenuAutresComptes compte={compte} />
+              <DropdownMenuItem
+                onClick={() => setConfirmation({ ouvert: true, tous: false })}
+              >
                 <LogOutIcon />
                 Se déconnecter
               </DropdownMenuItem>
+              {toutDeconnecter ? (
+                <DropdownMenuItem
+                  onClick={() => setConfirmation({ ouvert: true, tous: true })}
+                >
+                  <LogOutIcon />
+                  {DECONNECTER_TOUT}
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
         </SidebarMenuItem>
         {echec ? <EchecTheme side="top" className="left-0" /> : null}
       </SidebarMenu>
 
-      <AlertDialog open={confirmer} onOpenChange={setConfirmer}>
+      <AlertDialog
+        open={confirmation.ouvert}
+        onOpenChange={(ouvert) => setConfirmation({ ...confirmation, ouvert })}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Se déconnecter</AlertDialogTitle>
+            <AlertDialogTitle>{libelleConfirmation}</AlertDialogTitle>
             <AlertDialogDescription>
-              Voulez-vous vraiment vous déconnecter&#8239;?
+              {confirmation.tous
+                ? "Voulez-vous vraiment déconnecter tous vos comptes"
+                : "Voulez-vous vraiment vous déconnecter"}
+              &#8239;?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -581,11 +746,12 @@ function MenuCompte({
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
-                setConfirmer(false)
-                compte.onSeDeconnecter()
+                setConfirmation({ ...confirmation, ouvert: false })
+                if (confirmation.tous) compte.onToutDeconnecter?.()
+                else compte.onSeDeconnecter()
               }}
             >
-              Se déconnecter
+              {libelleConfirmation}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -176,3 +176,50 @@ describe("seConnecter", () => {
     )
   })
 })
+
+describe("changerDeCompte", () => {
+  it("au retour sous un autre compte, rien du précédent ne reste", async () => {
+    let membre = "m1"
+    simulerFetch(() => ({ corps: { ...ME, membre_id: membre } }))
+    rendre(<Sonde />)
+    await screen.findByText("connecté light")
+    client.setQueryData(["etudes"], ["étude de m1"])
+
+    // Le même compte, relu : ses données restent.
+    await act(() => client.refetchQueries({ queryKey: CLE_ME }))
+    expect(client.getQueryData(["etudes"])).toEqual(["étude de m1"])
+
+    membre = "m2"
+    await act(() => client.refetchQueries({ queryKey: CLE_ME }))
+    await waitFor(() => expect(auth().me?.membre_id).toBe("m2"))
+    expect(client.getQueryData(["etudes"])).toBeUndefined()
+  })
+
+  it("relit l'identité à l'ouverture, même restaurée à l'instant d'un cache gardé", async () => {
+    simulerFetch(() => ({ corps: { ...ME, membre_id: "m2" } }))
+    const restaure = new QueryClient()
+    restaure.setQueryData(CLE_ME, ME)
+    restaure.setQueryData(["etudes"], ["étude de m1"])
+    render(
+      <QueryClientProvider client={restaure}>
+        <AuthProvider>
+          <Sonde />
+        </AuthProvider>
+      </QueryClientProvider>
+    )
+    await waitFor(() => expect(auth().me?.membre_id).toBe("m2"))
+    expect(restaure.getQueryData(["etudes"])).toBeUndefined()
+  })
+
+  it("demande le choix du compte, avec retour sur la page courante", async () => {
+    simulerFetch(() => ({ status: 401 }))
+    const assign = vi.fn()
+    vi.stubGlobal("location", { pathname: "/etudes", search: "?q=a", assign })
+    rendre(<Sonde />)
+    await screen.findByText("anonyme")
+    act(() => auth().changerDeCompte())
+    expect(assign).toHaveBeenCalledWith(
+      `/api/v1/auth/login?suivant=${encodeURIComponent("/etudes?q=a")}&choisir_compte=true`
+    )
+  })
+})

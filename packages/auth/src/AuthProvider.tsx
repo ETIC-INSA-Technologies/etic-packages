@@ -35,7 +35,14 @@ export function AuthProvider({
     queryKey: CLE_ME,
     queryFn: async ({ signal }) => {
       try {
-        return await client.lireMe(signal)
+        const suivant = await client.lireMe(signal)
+        // Un autre compte a ouvert la session (changement de compte, parfois
+        // depuis un autre onglet) : rien du précédent ne reste affiché, même
+        // d'un cache que l'application garde entre deux visites.
+        const avant = queryClient.getQueryData<Me | null>(CLE_ME)
+        if (avant && avant.membre_id !== suivant.membre_id)
+          void queryClient.resetQueries({ predicate: horsSession })
+        return suivant
       } catch (erreur) {
         // Pas de session : l'état normal avant connexion, pas une panne.
         if (erreur instanceof ErreurApi && erreur.status === 401) return null
@@ -47,6 +54,9 @@ export function AuthProvider({
     // retour sur l'onglet) ne montrerait rien de plus. Une session coupée entre
     // deux se voit au premier 401 (`signalerNonAuthentifie`).
     staleTime: 30_000,
+    // Sauf à l'ouverture de la page : une identité restaurée d'un cache gardé
+    // entre deux visites peut être celle du compte qu'on vient de quitter.
+    refetchOnMount: "always",
   })
   const me = requete.data ?? null
 
@@ -71,9 +81,7 @@ export function AuthProvider({
       // Toutes les données de la session partent, sauf `me`, posée à `null` :
       // la retirer aussi détacherait le rendu, qui ne verrait pas la déconnexion.
       queryClient.setQueryData(CLE_ME, null)
-      queryClient.removeQueries({
-        predicate: (requete) => requete.queryKey[0] !== CLE_ME[0],
-      })
+      queryClient.removeQueries({ predicate: horsSession })
     }
   }, [client, queryClient])
 
@@ -104,6 +112,16 @@ export function AuthProvider({
     [client]
   )
 
+  const changerDeCompte = useCallback(
+    (suivant?: string) => {
+      const retour = suivant ?? pageCourante()
+      globalThis.location.assign(
+        client.urlConnexion(retour, { choisirCompte: true })
+      )
+    },
+    [client]
+  )
+
   const rafraichir = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: CLE_ME })
   }, [queryClient])
@@ -118,6 +136,7 @@ export function AuthProvider({
       theme: me?.preferences?.theme ?? "system",
       changerTheme,
       seConnecter,
+      changerDeCompte,
       deconnecter,
       rafraichir,
     }),
@@ -127,6 +146,7 @@ export function AuthProvider({
       requete.error,
       changerTheme,
       seConnecter,
+      changerDeCompte,
       deconnecter,
       rafraichir,
     ]
@@ -134,6 +154,10 @@ export function AuthProvider({
 
   return <AuthContext value={valeur}>{children}</AuthContext>
 }
+
+/** Les données de l'application, par opposition à `me`. */
+const horsSession = (requete: { queryKey: readonly unknown[] }) =>
+  requete.queryKey[0] !== CLE_ME[0]
 
 /** Page courante, sans le `?erreur=` d'un échec de connexion : il ne doit pas
  *  réapparaître une fois connecté. */
